@@ -1,0 +1,3 @@
+# Keep the X12 samples byte-exact on every platform.
+*.edi -text
+samples/manifest.json text eol=lf

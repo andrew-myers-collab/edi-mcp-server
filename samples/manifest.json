@@ -1,0 +1,102 @@
+{
+  "note": "Synthetic data only. 'expected' lists the rule IDs when the file is validated alone.",
+  "samples": [
+    {
+      "name": "940_good.edi",
+      "set": "940",
+      "expected": []
+    },
+    {
+      "name": "945_good.edi",
+      "set": "945",
+      "expected": []
+    },
+    {
+      "name": "846_good.edi",
+      "set": "846",
+      "expected": []
+    },
+    {
+      "name": "947_good.edi",
+      "set": "947",
+      "expected": []
+    },
+    {
+      "name": "856_good.edi",
+      "set": "856",
+      "expected": []
+    },
+    {
+      "name": "944_good.edi",
+      "set": "944",
+      "expected": []
+    },
+    {
+      "name": "945_short_w12.edi",
+      "set": "945",
+      "expected": [
+        "SEG002"
+      ]
+    },
+    {
+      "name": "945_qty_mismatch.edi",
+      "set": "945",
+      "expected": [
+        "QTY001",
+        "QTY002"
+      ]
+    },
+    {
+      "name": "856_bad_hl.edi",
+      "set": "856",
+      "expected": [
+        "HL001",
+        "QTY004"
+      ]
+    },
+    {
+      "name": "940_resend_a.edi",
+      "set": "940",
+      "expected": []
+    },
+    {
+      "name": "940_resend_b.edi",
+      "set": "940",
+      "expected": []
+    },
+    {
+      "name": "944_zero_qty.edi",
+      "set": "944",
+      "expected": [
+        "QTY005"
+      ]
+    },
+    {
+      "name": "846_bad_count.edi",
+      "set": "846",
+      "expected": [
+        "QTY003"
+      ]
+    },
+    {
+      "name": "945_v2.edi",
+      "set": "945",
+      "expected": []
+    }
+  ],
+  "groups": [
+    {
+      "files": [
+        "940_resend_a.edi",
+        "940_resend_b.edi"
+      ],
+      "expected": {
+        "940_resend_a.edi": [],
+        "940_resend_b.edi": [
+          "DUP001",
+          "ENV009"
+        ]
+      }
+    }
+  ]
+}

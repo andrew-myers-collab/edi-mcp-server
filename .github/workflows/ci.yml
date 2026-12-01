@@ -1,0 +1,44 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.12", "3.14"]
+        include:
+          - os: ubuntu-latest
+            gs1: gs1
+          - os: windows-latest
+            gs1: gs1.exe
+    env:
+      X12VAL_PATH: _deps/x12-edi-validator
+      GS1_BIN: _deps/gs1-toolkit-rs/target/release/${{ matrix.gs1 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/checkout@v4
+        with:
+          repository: andrew-myers-collab/x12-edi-validator
+          path: _deps/x12-edi-validator
+      - uses: actions/checkout@v4
+        with:
+          repository: andrew-myers-collab/gs1-toolkit-rs
+          path: _deps/gs1-toolkit-rs
+      - name: Build gs1
+        run: cargo build --release --manifest-path _deps/gs1-toolkit-rs/Cargo.toml
+      - name: Install
+        run: python -m pip install -r requirements.txt
+      - name: Tests
+        run: python -m unittest discover -s tests -t .
+      - name: Demo
+        run: python demo.py
