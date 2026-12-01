@@ -1,5 +1,7 @@
 # edi-mcp-server
 
+[![ci](https://github.com/andrew-myers-collab/edi-mcp-server/actions/workflows/ci.yml/badge.svg)](https://github.com/andrew-myers-collab/edi-mcp-server/actions/workflows/ci.yml)
+
 ## Problem
 An AI model that reads raw X12 text guesses at segment meaning and miscounts segments, so its answers
 about a failed EDI file are often wrong. `edi-mcp-server` is a small Model Context Protocol (MCP) server
@@ -48,7 +50,7 @@ Start the server: `python -m edi_mcp` (stdio) or `python -m edi_mcp --http --por
 ```
 
 ## Sample output
-Real output of `python demo.py` on a local run (Windows, Python 3.14, no `gs1` binary). CI output: pending CI.
+Real output of `python demo.py` from the GitHub Actions workflow (Linux, Python 3.12, with the `gs1` binary built from gs1-toolkit-rs). All 48 tests ran there with no skip. With no `gs1` binary, the `gs1_check` line prints `SKIPPED`.
 ```
 > list_samples -> 14 samples
 > validate_x12 945_qty_mismatch.edi -> 2 error(s)
@@ -58,7 +60,7 @@ Real output of `python demo.py` on a local run (Windows, Python 3.14, no `gs1` b
 > summarize_document 945_good.edi -> 945 key DEMO-1001, ship to Acme Distribution, 2 lines, shipped 14
 > diff_x12 945_good.edi 945_v2.edi (ignore control) -> 3 difference(s)
 > make_997 945_qty_mismatch.edi -> AK9*R
-> gs1_check 2000000000016 -> SKIPPED (gs1 binary not found; build gs1-toolkit-rs or set GS1_BIN)
+> gs1_check 2000000000016 -> invalid, 2000000000016  INVALID  GTIN-13 check digit is wrong: expected 5, found 6
 > guard: sample "../README.md" -> refused MCP002
 all expected results matched
 ```
