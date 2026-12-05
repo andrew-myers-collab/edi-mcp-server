@@ -1,7 +1,8 @@
 """Segment and element names for the X12 004010 warehouse layout that x12val reads.
 
-Covers every segment in x12val.validator.SEGMENT_SPECS, the ISA/GS/ST/SE/GE/IEA envelope,
-and the other segments the synthetic samples use.
+Covers every segment in x12val.validator.SEGMENT_SPECS and SET_ORDER, the ISA/GS/ST/SE/GE/IEA
+envelope, the segments the synthetic samples use, and some common warehouse segments
+(N2, REF, DTM, MAN, TD5, PO4). The names are generic plain descriptions, not a copy of the standard.
 """
 
 UNKNOWN = "(not in dictionary)"
@@ -30,10 +31,20 @@ SEGMENTS = {
                                             2: "Interchange Control Number"}),
     "N1": ("Name", {1: "Entity Identifier Code", 2: "Name", 3: "Identification Code Qualifier",
                     4: "Identification Code"}),
+    "N2": ("Additional Name Information", {1: "Name", 2: "Name"}),
     "N3": ("Address Information", {1: "Address Information", 2: "Address Information"}),
     "N4": ("Geographic Location", {1: "City Name", 2: "State or Province Code", 3: "Postal Code",
                                    4: "Country Code"}),
     "N9": ("Reference Identification", {1: "Reference Identification Qualifier", 2: "Reference Identification"}),
+    "REF": ("Reference Identification", {1: "Reference Identification Qualifier",
+                                         2: "Reference Identification", 3: "Description"}),
+    "DTM": ("Date/Time Reference", {1: "Date/Time Qualifier", 2: "Date", 3: "Time", 4: "Time Code"}),
+    "MAN": ("Marks and Numbers", {1: "Marks and Numbers Qualifier", 2: "Marks and Numbers"}),
+    "TD5": ("Carrier Details (Routing Sequence/Transit Time)", {
+        1: "Routing Sequence Code", 2: "Identification Code Qualifier", 3: "Identification Code",
+        4: "Transportation Method/Type Code", 5: "Routing"}),
+    "PO4": ("Item Physical Details", {1: "Pack", 2: "Size", 3: UOM, 4: "Packaging Code",
+                                      5: "Weight Qualifier", 6: "Gross Weight per Pack", 7: UOM}),
     "G62": ("Date/Time", {1: "Date Qualifier", 2: "Date", 3: "Time Qualifier", 4: "Time"}),
     "LX": ("Assigned Number", {1: "Assigned Number"}),
     "W05": ("Shipping Order Identification", {
@@ -76,6 +87,13 @@ SEGMENTS = {
     "W07": ("Item Detail For Stock Receipt", {1: "Quantity Received", 2: UOM, 3: UPC, 4: QUAL, 5: PID}),
     "W14": ("Total Receipt Information", {1: "Quantity Received"}),
 }
+
+
+def table():
+    """Return the full dictionary as a list of {"id", "name", "elements": [{"ref", "name"}]}, sorted by id."""
+    return [{"id": sid, "name": name,
+             "elements": [{"ref": f"{sid}{p:02d}", "name": n} for p, n in sorted(names.items())]}
+            for sid, (name, names) in sorted(SEGMENTS.items())]
 
 
 def describe(seg_id, elements):

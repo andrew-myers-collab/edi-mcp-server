@@ -1,6 +1,6 @@
 """Scripted session against the server in-process. Exit 0 when every result matches, else 1.
 
-Run: python demo.py
+Run: python demo.py            (add --extended for the Round 1 feature lines)
 """
 import asyncio
 import json
@@ -75,6 +75,32 @@ async def session(c):
     expect(refused, "guard")
 
 
+async def extended(c):
+    """Round 1 features: dictionary resource, codes_config, and x12val rule options."""
+    async def call(name, args):
+        result = await c.call_tool(name, args)
+        return json.loads(result.content[0].text)
+
+    res = await c.read_resource("x12://dictionary")
+    count = len(json.loads(res.contents[0].text)["segments"])
+    print(f"> resource x12://dictionary -> {count} segments")
+    expect(count >= 39, "dictionary")
+
+    text = (await call("read_sample", {"sample": "940_good.edi"}))["text"].replace("W01*10*EA*", "W01*10*DZ*")
+    before = await call("validate_x12", {"sources": [{"text": text}]})
+    after = await call("validate_x12", {"sources": [{"text": text}],
+                                        "codes_config": {"codes": {"UOM": {"add": ["DZ"]}}}})
+    print(f"> validate_x12 940 with unit DZ -> {before['summary']['errors']} error(s); "
+          f"with codes_config UOM add DZ -> {after['summary']['errors']} error(s)")
+    expect((before["summary"]["errors"], after["summary"]["errors"]) == (1, 0), "codes_config")
+
+    data = await call("validate_x12", {"sources": [{"sample": "856_good.edi"}],
+                                       "rules_config": {"options": {"QTY004": {"count": "item"}}}})
+    rules = sorted({f["rule"] for f in data["findings"]})
+    print(f"> validate_x12 856_good.edi with QTY004 count=item -> {', '.join(rules) or 'clean'}")
+    expect(rules == ["QTY004"], "rules options")
+
+
 async def main():
     try:
         server = build_server(load_settings())
@@ -83,6 +109,8 @@ async def main():
         return 1
     async with Client(server) as c:
         await session(c)
+        if "--extended" in sys.argv[1:]:
+            await extended(c)
     if failures:
         print("FAILED: " + ", ".join(failures))
         return 1

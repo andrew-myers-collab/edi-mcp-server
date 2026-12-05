@@ -8,7 +8,7 @@ import sys
 
 CHECK = {
     "2000000000015": (0, "2000000000015: valid GTIN-13"),
-    "2000000000016": (1, "2000000000016: GTIN-13 check digit is wrong (expected 5)"),
+    "2000000000016": (1, "2000000000016  INVALID  GTIN-13 check digit is wrong: expected 5, found 6"),
 }
 PARSE = {
     "(01)02000000000015(17)261231": {
