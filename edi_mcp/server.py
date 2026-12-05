@@ -8,7 +8,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceError, ToolError
 
 from . import gs1
-from .dictionary import describe
+from .dictionary import describe, table
 from .settings import load_x12val
 
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
@@ -48,7 +48,7 @@ def finding_dict(f):
 
 
 def build_server(settings):
-    """Return an MCPServer with 11 tools, 2 resources, and 1 prompt."""
+    """Return an MCPServer with 11 tools, 3 resources, and 1 prompt."""
     x12val = load_x12val(settings.x12val_path)
     parser, validator = x12val.parser, x12val.validator
     samples = Samples(settings.samples_dir)
@@ -73,6 +73,15 @@ def build_server(settings):
         if not isinstance(src, dict) or set(src) - SOURCE_KEYS:
             fail("MCP003", "each source is an object with 'text' or 'sample' and an optional 'name'")
         return read_input(src.get("text"), src.get("sample"))
+
+    def read_codes(codes_config):
+        """MCP004: return x12val code lists, or None for the x12val defaults."""
+        if codes_config is None:
+            return None
+        try:
+            return x12val.codes.parse_codes(codes_config, "codes_config")
+        except ValueError as exc:
+            fail("MCP004", str(exc))
 
     def in_range(rule, label, value, low, high):
         if not isinstance(value, int) or not low <= value <= high:
@@ -108,10 +117,13 @@ def build_server(settings):
         }
 
     @server.tool()
-    def validate_x12(sources: list[dict], rules_config: dict | None = None) -> dict:
+    def validate_x12(sources: list[dict], rules_config: dict | None = None,
+                     codes_config: dict | None = None) -> dict:
         """Validate 1-20 X12 sources in one run, so duplicate checks work across files.
 
         Each source is {"name"?, "text"?, "sample"?} with exactly one of text or sample.
+        rules_config may hold x12val "options" (QTY002 mode, QTY004 count). codes_config adds
+        or replaces x12val code lists, for example {"codes": {"UOM": {"add": ["DZ"]}}}.
         """
         if not isinstance(sources, list) or not 1 <= len(sources) <= 20:
             fail("MCP005", "sources must hold 1 to 20 items")
@@ -121,6 +133,7 @@ def build_server(settings):
                 config = x12val.rules_config.parse_config(rules_config, "rules_config")
             except ValueError as exc:
                 fail("MCP004", str(exc))
+        codes = read_codes(codes_config)
         pairs, unnamed = [], 0
         for src in sources:
             text = read_source(src)
@@ -129,7 +142,7 @@ def build_server(settings):
                 unnamed += 1
                 name = f"text-{unnamed}"
             pairs.append((str(name), text))
-        findings = validator.validate(pairs, config)
+        findings = validator.validate(pairs, config, codes)
         return {"summary": {"files": len(pairs),
                             "errors": sum(f.severity == "error" for f in findings),
                             "warnings": sum(f.severity == "warning" for f in findings)},
@@ -168,12 +181,15 @@ def build_server(settings):
         return {"sets": [summarize(body, findings, validator) for body in transaction_sets(segments)]}
 
     @server.tool()
-    def make_997(text: str | None = None, sample: str | None = None, control: int = 1) -> dict:
+    def make_997(text: str | None = None, sample: str | None = None, control: int = 1,
+                 codes_config: dict | None = None) -> dict:
         """Build a 997 functional acknowledgment for the input from the x12val findings."""
         in_range("MCP005", "control", control, 1, 999_999_999)
+        codes = read_codes(codes_config)
         text = read_input(text, sample)
         try:
-            ack, statuses = x12val.ack.build_997(sample or "input", text, control=control, now=settings.now)
+            ack, statuses = x12val.ack.build_997(sample or "input", text, control=control, now=settings.now,
+                                                 codes=codes)
         except ValueError as exc:
             fail("MCP006", str(exc))
         return {"ack": ack, "statuses": statuses}
@@ -199,6 +215,11 @@ def build_server(settings):
         """The x12val rule catalog."""
         return json.dumps({"rules": [{"rule": r, "severity": s, "text": t}
                                      for r, (s, t) in validator.RULES.items()]}, indent=1)
+
+    @server.resource("x12://dictionary", mime_type="application/json")
+    def dictionary_resource() -> str:
+        """The segment and element names, sorted by segment ID."""
+        return json.dumps({"segments": table()}, indent=1)
 
     @server.resource("x12://samples/{name}", mime_type="text/plain")
     def sample_resource(name: str) -> str:

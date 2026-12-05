@@ -24,6 +24,7 @@ The two GS1 tools need the `gs1` binary (`cargo build --release` in `../gs1-tool
 Without it, all other tools work and the GS1 tools return MCP007.
 
 Start the server: `python -m edi_mcp` (stdio) or `python -m edi_mcp --http --port 8766` (127.0.0.1 only).
+Run `python demo.py --extended` to add the lines for the dictionary resource, `codes_config`, and rule options.
 
 | Variable | Default |
 |---|---|
@@ -74,21 +75,35 @@ Each tool returns one JSON object.
 | `list_samples` | none | `samples`: name, set, bytes, expected (`clean` or `errors`) |
 | `read_sample` | `sample` | name, text |
 | `parse_x12` | text/sample, `max_segments`=500 | delimiters, isa_problem, envelope, segments (pos, id, elements), truncated |
-| `validate_x12` | `sources` (1-20 of {name?, text?, sample?}), `rules_config`=None | summary (files, errors, warnings), findings |
+| `validate_x12` | `sources` (1-20 of {name?, text?, sample?}), `rules_config`=None, `codes_config`=None | summary (files, errors, warnings), findings |
 | `explain_rule` | `rule` | rule, severity, text (from `x12val.explain`) |
 | `explain_segment` | text/sample, `position` (1-based) | pos, id, name, elements (ref, name, value), findings at that segment |
 | `summarize_document` | text/sample | sets: set, control, key, ship_to, lines, totals, errors |
-| `make_997` | text/sample, `control`=1 | ack (997 text), statuses (AK9 per group) |
+| `make_997` | text/sample, `control`=1, `codes_config`=None | ack (997 text), statuses (AK9 per group) |
 | `diff_x12` | `a`, `b` (text/sample objects), `ignore_control`=false | same, differences |
 | `gs1_check` | `codes` (1-20) | results: code, valid, text (from `gs1 check`) |
 | `gs1_parse` | `data` (1-20), `digital_link`=false, `ref_year`=None | results: line, input, valid, elements, errors |
 
-Resources: `x12://rules` (rule catalog as JSON) and `x12://samples/{name}` (sample text).
+Resources: `x12://rules` (rule catalog as JSON), `x12://dictionary` (segment and element names as JSON,
+`{"segments": [{"id", "name", "elements": [{"ref", "name"}]}]}`, sorted by `id`), and
+`x12://samples/{name}` (sample text).
 Prompt: `review_edi_file(sample)` gives the steps: validate, explain each rule, summarize, propose fixes.
 
 `summarize_document` uses the same document key as x12val DUP001 (940 W0502, 945 W0602, 846 BIA03,
 947 W1502, 856 BSN02, 944 W1703). `totals` holds the sum that x12val QTY001 checks, keyed by element
 (940 `W0101`, 945 `W1203`, 846 `QTY02`, 856 `SN102`, 944 `W0701`; the 947 has no QTY001 sum).
+
+### Code lists and rule options
+`codes_config` uses the x12val `--codes-config` format and goes to `x12val.codes.parse_codes`, then to
+`validator.validate` (and to `ack.build_997` for `make_997`). Example: `{"codes": {"UOM": {"add": ["DZ"]}}}`
+lets unit `DZ` pass COD001. `rules_config` can hold the x12val `options` key, which reaches `validate`
+unchanged: `{"options": {"QTY002": {"mode": "absolute"}, "QTY004": {"count": "item"}}}`. With no
+`codes_config`, the result is the same as before. A config that x12val rejects gives MCP004.
+
+### Element dictionary
+`explain_segment` and `x12://dictionary` name every segment in x12val `SET_ORDER` and `SEGMENT_SPECS`, the
+envelope, and N2, N3, N4, G62, REF, DTM, LX, MAN, TD1, TD5, PRF, PO4, CTT, W27, W03, W17. The names are
+generic plain descriptions. Other segment IDs show `(not in dictionary)`.
 
 ## Guards
 A refused call returns a tool error. The SDK puts `Error executing tool <name>: ` before the server
@@ -99,14 +114,32 @@ message; the server message starts with the rule ID.
 | MCP001 | input text longer than `EDI_MCP_MAX_BYTES` (UTF-8 bytes) |
 | MCP002 | a `sample` that is not exactly a name from `list_samples` (no paths, no `..`) |
 | MCP003 | both or neither of `text` and `sample`; a source object with other keys |
-| MCP004 | a `rules_config` that `x12val.rules_config.parse_config` rejects (carries its message) |
+| MCP004 | a `rules_config` that `x12val.rules_config.parse_config` rejects, or a `codes_config` that `x12val.codes.parse_codes` rejects (carries its message) |
 | MCP005 | `position` outside the segments, `max_segments` outside 1-5000, `sources` empty or over 20, `control` outside 1-999999999, an unknown rule ID in `explain_rule` |
 | MCP006 | `make_997` input with no GS group |
 | MCP007 | `GS1_BIN` missing or not runnable (GS1 tools only; the server still starts) |
 | MCP008 | a GS1 list that is empty or over 20 items, an item over 200 characters or that starts with `-`, `ref_year` outside 2000-2099 |
+| MCP009 | an HTTP request without the right `Authorization: Bearer <token>` when `--token-env` is set (HTTP 401, body `{"error":"MCP009 missing or wrong bearer token"}`) |
 
 `python -m edi_mcp` exits 0 on a normal stop and 2 when `x12val` cannot be imported or the samples
 folder is missing.
+
+### Bearer token for HTTP mode
+`python -m edi_mcp --http --port 8766 --token-env NAME` reads the token from environment variable `NAME`
+and refuses each HTTP request that does not send `Authorization: Bearer <token>` (MCP009). A pure-ASGI
+wrapper around the app that the SDK builds (`streamable_http_app`) does the check with
+`hmac.compare_digest`; uvicorn (an SDK dependency) serves it on 127.0.0.1. The server exits 2 when the
+variable is missing, when the token is shorter than 32 characters, or when `--token-env` is given
+without `--http`. The token is never printed or logged. Without `--token-env`, HTTP mode is unchanged.
+Client config: send the header, for example with `create_mcp_http_client(headers={"Authorization": ...})`.
+
+### GS1 output contract check
+`python tools/check_gs1_contract.py --stub tests/gs1_stub.py --real PATH` runs the inputs of
+`tests/test_gs1.py` through `edi_mcp.gs1.check` and `edi_mcp.gs1.parse` with each binary and compares key
+sets, value types, `valid` flags, AI codes and values, and the count of `errors`. It ignores message text,
+except the status word of `gs1_check` text (the first word after the code). Exit 0 = same shape, 1 = a
+difference (one `path: stub=<x> real=<y>` line each), 2 = a binary is missing. CI runs it on Linux
+against the `gs1` binary it builds.
 
 ## How it uses x12val
 The server imports `x12val` from `X12VAL_PATH` (put at the front of `sys.path` once) and copies none
@@ -114,6 +147,7 @@ of its code. It calls `parser.parse_text` and `find_delimiters`, `validator.vali
 `SET_SPECS` and `total`, `rules_config.parse_config`, `explain.explain`, `ack.build_997`, and
 `diff.diff_texts`. `tools/make_samples.py` builds the samples with `x12val.builder`.
 `validate_x12` passes all sources to one `validate` call, so DUP001 and ENV009 work across files.
+`codes.parse_codes` reads `codes_config`.
 
 ## Design notes
 - One module per job: `server.py` (tools, resources, prompt), `dictionary.py` (segment and element
@@ -130,14 +164,13 @@ of its code. It calls `parser.parse_text` and `find_delimiters`, `validator.vali
 ## Limits
 - Only the six transaction sets x12val supports (940, 945, 846, 947, 856, 944) in the 004010-style
   layout it reads. The tool does not check a trading partner's implementation guide.
-- No authentication: stdio is local, and HTTP binds to localhost only.
+- The bearer token is one shared secret with no expiry, users, or scopes. HTTP binds to localhost only
+  and has no TLS.
 - No AS2/SFTP, no sending of EDI, no new validation rules (they belong in x12val or gs1-toolkit-rs).
-- The `gs1` output shape that `gs1.py` reads (text for `check`, JSON results for `parse --json` and
-  `dl parse --json`, data passed as arguments) is not verified against the real binary in this
-  repository. The stub in `tests/gs1_stub.py` follows that assumed shape; the CI-only test class runs
-  the same inputs on the real binary.
-- The element dictionary covers the segments x12val checks, the envelope, and the segments in the
-  samples. Other segments show `(not in dictionary)`.
+- The `gs1` output shape check (`tools/check_gs1_contract.py`) against the real binary runs only in
+  GitHub Actions, because the build machine has no Rust toolchain. Locally it runs on stub copies only.
+- The element dictionary names a fixed list of segments (see Element dictionary). Other segments show
+  `(not in dictionary)`.
 
 All data in this repository is synthetic: "Acme Distribution", `DEMO-1001`, and similar fake values.
 

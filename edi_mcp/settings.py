@@ -40,7 +40,7 @@ def load_x12val(path):
         sys.path.insert(0, folder)
     try:
         import x12val.ack, x12val.diff, x12val.explain, x12val.parser, x12val.rules_config  # noqa: E401,F401
-        import x12val.validator  # noqa: F401
+        import x12val.codes, x12val.validator  # noqa: E401,F401
     except ImportError as exc:
         raise X12valMissing(f"x12val not found at {path}; clone x12-edi-validator there or set X12VAL_PATH") from exc
     return x12val
