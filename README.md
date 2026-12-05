@@ -137,7 +137,8 @@ Client config: send the header, for example with `create_mcp_http_client(headers
 `python tools/check_gs1_contract.py --stub tests/gs1_stub.py --real PATH` runs the inputs of
 `tests/test_gs1.py` through `edi_mcp.gs1.check` and `edi_mcp.gs1.parse` with each binary and compares key
 sets, value types, `valid` flags, AI codes and values, and the count of `errors`. It ignores message text,
-except the status word of `gs1_check` text (the first word after the code). Exit 0 = same shape, 1 = a
+except the status of `gs1_check` text (`INVALID` when that word is in the text, else `VALID`;
+the real binary prints `<code>  INVALID  <message>` for a bad code). Exit 0 = same shape, 1 = a
 difference (one `path: stub=<x> real=<y>` line each), 2 = a binary is missing. CI runs it on Linux
 against the `gs1` binary it builds.
 

@@ -5,7 +5,7 @@ Exit 0 = same shape, 1 = a difference (one line each: "path: stub=<x> real=<y>")
 
 It runs the fixed inputs of tests/test_gs1.py. It compares key sets, value types, valid flags,
 AI codes and values, and the count of errors. It ignores free message text, except the status
-token of gs1_check text (VALID or INVALID).
+token of gs1_check text (INVALID when the word INVALID is in it, else VALID).
 """
 import argparse
 import sys
@@ -23,11 +23,13 @@ FREE_TEXT = {"title", "text"}
 
 
 def status_token(code, text):
-    """Return the first word of gs1 check text after the code, in upper case."""
-    words = text.split()
-    if words and words[0].rstrip(":") == code:
-        words = words[1:]
-    return words[0].strip(":,").upper() if words else ""
+    """Return INVALID when the gs1 check text has the word INVALID, else VALID.
+
+    The real binary prints "<code>  INVALID  <message>" for a bad code and "<code>  GTIN-13 ..."
+    for a good one, so the status is the presence of the INVALID word, not a fixed column.
+    """
+    words = {w.strip(":,.()").upper() for w in text.split()}
+    return "INVALID" if "INVALID" in words else "VALID"
 
 
 def run_all(binary):

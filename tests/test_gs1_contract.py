@@ -52,6 +52,12 @@ class Gs1ContractTests(unittest.TestCase):
         proc = run(STUB, path)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
+    def test_real_check_form_same_shape(self):
+        # The real gs1 prints "<code>  GTIN-13 ..." for a good code (CI log); status stays VALID.
+        path = self.changed_stub('"2000000000015: valid GTIN-13"', '"2000000000015  GTIN-13  check digit 5"')
+        proc = run(STUB, path)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
